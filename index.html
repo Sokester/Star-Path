@@ -7,27 +7,33 @@
 <title>STAR PATH CHALLENGE</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:14px 8px;background:#101827;color:#eef4ff;font-family:system-ui;text-align:center}
+body{margin:0;padding:12px 8px;background:#101827;color:#eef4ff;font-family:system-ui;text-align:center}
 h1{color:#50e6d0;letter-spacing:3px;margin:8px}
 .sub{font-size:11px;color:#91a8c5}
 .panel{max-width:480px;margin:14px auto;padding:12px;background:#1b2a40;border-radius:16px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .stat{font-size:11px;color:#a8bdd5}
-.stat strong{display:block;font-size:21px;color:white}
-#board{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;width:100%;max-width:420px;margin:15px auto;touch-action:pan-y}
-.cell{aspect-ratio:1;min-width:0;border-radius:3px;background:#34455d;display:flex;align-items:center;justify-content:center;font-size:clamp(8px,3.2vw,15px)}
+.stat strong{display:block;font-size:20px;color:white}
+#board{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;width:100%;max-width:420px;margin:15px auto;touch-action:manipulation}
+.cell{aspect-ratio:1;min-width:0;border-radius:3px;background:#34455d;display:flex;align-items:center;justify-content:center;font-size:clamp(8px,3.2vw,15px);overflow:hidden}
 .wall{background:#101621}
 .visited{background:#087f85}
-.player{background:#00cbb0;box-shadow:0 0 6px #00ffe0}
+.player{background:#00cbb0}
 .start{background:#315e80}
 .goal{background:#237447}
 .star{color:#ffdc55}
-.controls{display:grid;grid-template-columns:repeat(3,58px);justify-content:center;gap:6px;margin:14px}
-button{border:0;border-radius:10px;background:#38536f;color:white;font-size:22px;padding:11px;touch-action:manipulation}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+button{border:0;border-radius:9px;background:#38536f;color:white;font-size:14px;padding:11px 5px;touch-action:manipulation}
 button:active{background:#087f85}
-.action{font-size:14px;background:#087f85;padding:12px 22px}
-#message{min-height:40px;color:#50e6d0;font-weight:bold}
+button.selected{background:#00a994;outline:2px solid #50e6d0}
+.action{background:#087f85;padding:12px 18px;margin:4px}
+.secondary{background:#52647c}
+.danger{background:#854b52}
+.controls{display:grid;grid-template-columns:repeat(3,58px);justify-content:center;gap:6px;margin:14px}
+.controls button{font-size:22px}
+#message{min-height:38px;color:#50e6d0;font-weight:bold;font-size:14px}
 .small{font-size:11px;color:#91a8c5;line-height:1.8}
+.hidden{display:none!important}
 </style>
 </head>
 <body>
@@ -37,137 +43,302 @@ button:active{background:#087f85}
 <div class="panel">
  <div class="stats">
   <div class="stat">SCORE<strong id="score">0</strong></div>
-  <div class="stat">MAX POSSIBLE<strong id="theory">...</strong></div>
+  <div class="stat">MAX POSSIBLE<strong id="theory">-</strong></div>
   <div class="stat">BEST<strong id="best">0</strong></div>
  </div>
 
  <div id="board"></div>
  <div id="message">星を集めてゴールを目指そう！</div>
 
- <div class="controls">
-  <div></div><button onclick="move(0,-1)">▲</button><div></div>
-  <button onclick="move(-1,0)">◀</button>
-  <button onclick="move(0,1)">▼</button>
-  <button onclick="move(1,0)">▶</button>
+ <div id="editPanel" class="hidden">
+  <div class="small">編集ツールを選んでマスをタップしてください</div>
+  <div class="tools">
+   <button data-tool="wall">🧱 壁</button>
+   <button data-tool="star">⭐ 星</button>
+   <button data-tool="floor">⬜ 通路</button>
+   <button data-tool="start">S スタート</button>
+   <button data-tool="goal">G ゴール</button>
+   <button data-tool="erase">⌫ 消去</button>
+  </div>
+  <div class="small" id="saveStatus">自動保存 ON</div>
+  <button class="action" onclick="playMap()">▶ このマップでプレイ</button>
+  <button class="action secondary" onclick="calculateAndShow()">最高星数を計算</button>
+  <button class="action danger" onclick="resetMap()">初期マップに戻す</button>
  </div>
- <button class="action" onclick="newGame()">↻ RETRY</button>
+
+ <div id="gamePanel">
+  <div class="controls">
+   <div></div><button onclick="move(0,-1)">▲</button><div></div>
+   <button onclick="move(-1,0)">◀</button>
+   <button onclick="move(0,1)">▼</button>
+   <button onclick="move(1,0)">▶</button>
+  </div>
+  <button class="action" onclick="newGame()">↻ RETRY</button>
+  <button class="action secondary" onclick="enterEditor()">✎ マップ編集</button>
+ </div>
 </div>
 
 <div class="small">
  🟢 START　 🏁 GOAL　 ⭐ STAR　 🧱 WALL<br>
  一度通ったマスには戻れません。<br>
- 分岐を選びながら、最高スコアを目指そう！
+ 編集内容はこのブラウザに自動保存されます。
 </div>
 
 <script>
 const N=15;
-let map,stars,visited;
-let x=0,y=7,score=0,ended=false;
-let best=Number(localStorage.getItem("starPathChallengeBest")||0);
+const SAVE_KEY="starPathChallengeMapV2";
+const BEST_KEY="starPathChallengeBest";
 
-// 固定マップを生成
-function makeMap(){
+let map,stars,visited;
+let start={x:0,y:7},goal={x:14,y:7};
+let x=0,y=7,score=0,ended=false;
+let best=Number(localStorage.getItem(BEST_KEY)||0);
+let mode="game",tool="wall";
+let maximumText="-";
+
+function makeDefault(){
  map=Array.from({length:N},()=>Array(N).fill(1));
  stars=Array.from({length:N},()=>Array(N).fill(false));
 
  function open(a,b){map[b][a]=0;}
-
- // スタートからゴールまでの3つの分岐区間
- open(0,7);
- open(1,7);
- open(14,7);
- open(13,7);
+ open(0,7);open(1,7);open(14,7);open(13,7);
 
  const diamonds=[[1,4],[5,8],[9,12]];
  for(const [left,right] of diamonds){
   for(let a=left;a<=right;a++){
-   open(a,6);
-   open(a,8);
+   open(a,6);open(a,8);
   }
-  open(left,7);
-  open(right,7);
+  open(left,7);open(right,7);
  }
 
- // 分岐の先にある行き止まり
  [[2,5],[3,5],[6,5],[7,5],
   [10,5],[11,5],[2,9],[6,9],
   [10,9],[11,9]].forEach(([a,b])=>open(a,b));
 
- // 星の配置
  const positions=[
   [2,6],[3,6],[2,8],[3,8],
   [6,6],[7,6],[6,8],[7,8],
   [10,6],[11,6],[10,8],[11,8],
-  [2,5],[7,5],[11,5],
-  [6,9],[10,9]
+  [2,5],[7,5],[11,5],[6,9],[10,9]
  ];
  positions.forEach(([a,b])=>stars[b][a]=true);
+
+ start={x:0,y:7};
+ goal={x:14,y:7};
 }
 
-// 全ての単純経路を探索して理論上の最高星数を計算
+function saveMap(){
+ const data={map,stars,start,goal};
+ localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+ document.getElementById("saveStatus").textContent="✓ 自動保存済み";
+}
+
+function loadMap(){
+ try{
+  const raw=localStorage.getItem(SAVE_KEY);
+  if(!raw)return false;
+  const d=JSON.parse(raw);
+  if(!d.map||!d.stars||!d.start||!d.goal)return false;
+  if(d.map.length!==N||d.stars.length!==N)return false;
+  map=d.map;
+  stars=d.stars;
+  start=d.start;
+  goal=d.goal;
+  return true;
+ }catch(e){return false;}
+}
+
+function enterEditor(){
+ mode="edit";
+ ended=true;
+ document.getElementById("editPanel").classList.remove("hidden");
+ document.getElementById("gamePanel").classList.add("hidden");
+ document.querySelectorAll("[data-tool]").forEach(b=>{
+  b.classList.toggle("selected",b.dataset.tool===tool);
+ });
+ say("編集するマスをタップしてください");
+ render();
+}
+
+function selectTool(t){
+ tool=t;
+ document.querySelectorAll("[data-tool]").forEach(b=>{
+  b.classList.toggle("selected",b.dataset.tool===t);
+ });
+}
+
+document.querySelectorAll("[data-tool]").forEach(b=>{
+ b.addEventListener("click",()=>selectTool(b.dataset.tool));
+});
+
+function editCell(a,b){
+ if(mode!=="edit")return;
+ if(a===start.x&&b===start.y&&tool!=="start") {
+  if(tool==="wall"||tool==="erase"||tool==="floor"||tool==="star") {
+   say("スタート地点は別の場所に移動してから編集できます");
+   return;
+  }
+ }
+ if(a===goal.x&&b===goal.y&&tool!=="goal"){
+  if(tool==="wall"||tool==="erase"||tool==="floor"||tool==="star"){
+   say("ゴール地点は別の場所に移動してから編集できます");
+   return;
+  }
+ }
+
+ if(tool==="wall"){
+  map[b][a]=1;stars[b][a]=false;
+ }else if(tool==="floor"){
+  map[b][a]=0;stars[b][a]=false;
+ }else if(tool==="star"){
+  map[b][a]=0;stars[b][a]=!stars[b][a];
+ }else if(tool==="erase"){
+  map[b][a]=1;stars[b][a]=false;
+ }else if(tool==="start"){
+  if(a===goal.x&&b===goal.y)return;
+  start={x:a,y:b};
+  map[b][a]=0;stars[b][a]=false;
+ }else if(tool==="goal"){
+  if(a===start.x&&b===start.y)return;
+  goal={x:a,y:b};
+  map[b][a]=0;stars[b][a]=false;
+ }
+
+ saveMap();
+ maximumText="-";
+ document.getElementById("theory").textContent="-";
+ say("マップを更新しました");
+ render();
+}
+
+function render(){
+ const board=document.getElementById("board");
+ board.innerHTML="";
+ for(let j=0;j<N;j++){
+  for(let i=0;i<N;i++){
+   const c=document.createElement("div");
+   c.className="cell";
+   if(map[j][i]===1){
+    c.classList.add("wall");c.textContent="🧱";
+   }else if(mode==="game"&&visited&&visited[j][i]){
+    c.classList.add("visited");
+   }
+   if(stars[j][i]){
+    c.classList.add("star");c.textContent="★";
+   }
+   if(i===start.x&&j===start.y){
+    c.className="cell start";c.textContent="S";
+   }
+   if(i===goal.x&&j===goal.y){
+    c.className="cell goal";c.textContent="G";
+   }
+   if(mode==="game"&&i===x&&j===y&&
+      !(i===start.x&&j===start.y)){
+    c.className="cell player";c.textContent="●";
+   }
+   if(mode==="edit"){
+    c.style.cursor="pointer";
+    c.addEventListener("click",()=>editCell(i,j));
+   }
+   board.appendChild(c);
+  }
+ }
+}
+
 function calculateMaximum(){
  const seen=Array.from({length:N},()=>Array(N).fill(false));
- let maximum=-1;
+ let maximum=-1,nodes=0,complete=true;
+ const LIMIT=300000;
  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
 
  function dfs(a,b,count){
-  if(a===14&&b===7){
+  nodes++;
+  if(nodes>LIMIT){complete=false;return;}
+  if(a===goal.x&&b===goal.y){
    maximum=Math.max(maximum,count);
    return;
   }
-
   for(const [dx,dy] of dirs){
+   if(!complete)return;
    const nx=a+dx,ny=b+dy;
    if(nx<0||ny<0||nx>=N||ny>=N)continue;
    if(map[ny][nx]===1||seen[ny][nx])continue;
-
    seen[ny][nx]=true;
    dfs(nx,ny,count+(stars[ny][nx]?1:0));
    seen[ny][nx]=false;
   }
  }
- seen[7][0]=true;
- dfs(0,7,0);
- return maximum;
+ if(map[start.y][start.x]===1||map[goal.y][goal.x]===1)return {value:-1,complete:true};
+ seen[start.y][start.x]=true;
+ dfs(start.x,start.y,0);
+ return {value:maximum,complete};
+}
+
+function calculateAndShow(){
+ say("最高星数を計算しています...");
+ const result=calculateMaximum();
+ if(!result.complete){
+  maximumText="未確定";
+  document.getElementById("theory").textContent="未確定";
+  say("経路が多いため計算上限に達しました。壁を増やすと計算しやすくなります");
+ }else if(result.value<0){
+  maximumText="到達不可";
+  document.getElementById("theory").textContent="不可";
+  say("スタートからゴールまでの道がありません");
+ }else{
+  maximumText=String(result.value);
+  document.getElementById("theory").textContent=maximumText;
+  say("🏆 理論上の最高星数："+maximumText+"個");
+ }
+}
+
+function playMap(){
+ if(map[start.y][start.x]===1||map[goal.y][goal.x]===1){
+  say("スタートとゴールを通路にしてください");return;
+ }
+ mode="game";
+ document.getElementById("editPanel").classList.add("hidden");
+ document.getElementById("gamePanel").classList.remove("hidden");
+ newGame();
 }
 
 function newGame(){
- makeMap();
+ mode="game";
  visited=Array.from({length:N},()=>Array(N).fill(false));
- x=0;y=7;score=0;ended=false;
+ x=start.x;y=start.y;score=0;ended=false;
  visited[y][x]=true;
-
- document.getElementById("theory").textContent=calculateMaximum();
+ document.getElementById("score").textContent="0";
  document.getElementById("best").textContent=best;
- say("⭐ 分岐を選んでゴールを目指そう！");
- updateStats();
+ const result=calculateMaximum();
+ if(result.complete&&result.value>=0){
+  maximumText=String(result.value);
+  document.getElementById("theory").textContent=maximumText;
+ }else{
+  maximumText=result.value<0?"不可":"未確定";
+  document.getElementById("theory").textContent=maximumText;
+ }
+ say("⭐ 星を集めてゴールを目指そう！");
  render();
 }
 
 function move(dx,dy){
- if(ended)return;
+ if(mode!=="game"||ended)return;
  const nx=x+dx,ny=y+dy;
  if(nx<0||ny<0||nx>=N||ny>=N)return;
  if(map[ny][nx]===1||visited[ny][nx])return;
-
- x=nx;y=ny;
- visited[y][x]=true;
-
+ x=nx;y=ny;visited[y][x]=true;
  if(stars[y][x]){
   stars[y][x]=false;
   score++;
+  saveMap();
   say("⭐ 星を獲得！");
  }
-
- if(x===14&&y===7){
-  ended=true;
-  finish("🏆 GOAL！ "+score+"個の星を獲得！");
+ if(x===goal.x&&y===goal.y){
+  ended=true;finish("🏆 GOAL！ "+score+"個の星を獲得！");
  }else if(!hasMove()){
-  ended=true;
-  finish("💥 GAME OVER！ "+score+"個獲得");
+  ended=true;finish("💥 GAME OVER！ "+score+"個獲得");
  }else{
-  render();
-  updateStats();
+  render();updateStats();
  }
 }
 
@@ -182,15 +353,9 @@ function hasMove(){
 function finish(message){
  if(score>best){
   best=score;
-  localStorage.setItem("starPathChallengeBest",best);
+  localStorage.setItem(BEST_KEY,best);
  }
- say(message);
- render();
- updateStats();
-}
-
-function say(t){
- document.getElementById("message").textContent=t;
+ say(message);render();updateStats();
 }
 
 function updateStats(){
@@ -198,40 +363,18 @@ function updateStats(){
  document.getElementById("best").textContent=best;
 }
 
-function render(){
- const board=document.getElementById("board");
- board.innerHTML="";
- for(let j=0;j<N;j++){
-  for(let i=0;i<N;i++){
-   const c=document.createElement("div");
-   c.className="cell";
-   if(map[j][i]===1){
-    c.classList.add("wall");
-    c.textContent="🧱";
-   }else if(visited[j][i]){
-    c.classList.add("visited");
-   }
+function say(t){
+ document.getElementById("message").textContent=t;
+}
 
-   if(stars[j][i]){
-    c.classList.add("star");
-    c.textContent="★";
-   }
-
-   if(i===0&&j===7){
-    c.className="cell start";
-    c.textContent="S";
-   }
-   if(i===14&&j===7){
-    c.className="cell goal";
-    c.textContent="G";
-   }
-   if(i===x&&j===y&&!(i===0&&j===7)){
-    c.className="cell player";
-    c.textContent="●";
-   }
-   board.appendChild(c);
-  }
- }
+function resetMap(){
+ if(!confirm("編集したマップを消して初期マップに戻しますか？"))return;
+ makeDefault();
+ saveMap();
+ maximumText="-";
+ document.getElementById("theory").textContent="-";
+ say("初期マップに戻しました");
+ render();
 }
 
 document.addEventListener("keydown",e=>{
@@ -239,9 +382,8 @@ document.addEventListener("keydown",e=>{
   ArrowUp:[0,-1],ArrowDown:[0,1],
   ArrowLeft:[-1,0],ArrowRight:[1,0]
  };
- if(keys[e.key]){
-  e.preventDefault();
-  move(...keys[e.key]);
+ if(keys[e.key]&&mode==="game"){
+  e.preventDefault();move(...keys[e.key]);
  }
 });
 
@@ -252,6 +394,7 @@ board.addEventListener("touchstart",e=>{
  ty=e.changedTouches[0].clientY;
 },{passive:true});
 board.addEventListener("touchend",e=>{
+ if(mode!=="game")return;
  const dx=e.changedTouches[0].clientX-tx;
  const dy=e.changedTouches[0].clientY-ty;
  if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
@@ -259,6 +402,11 @@ board.addEventListener("touchend",e=>{
  else move(0,dy>0?1:-1);
 },{passive:true});
 
+if(!loadMap()){
+ makeDefault();
+ saveMap();
+}
+document.getElementById("best").textContent=best;
 newGame();
 </script>
 </body>
