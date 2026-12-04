@@ -4,68 +4,45 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STAR PATH</title>
+<title>STAR PATH CHALLENGE</title>
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;padding:15px 8px;background:#101827;color:#eef4ff;
- font-family:system-ui,sans-serif;text-align:center
-}
+body{margin:0;padding:14px 8px;background:#101827;color:#eef4ff;font-family:system-ui;text-align:center}
 h1{color:#50e6d0;letter-spacing:3px;margin:8px}
-.sub{color:#8da4c5;font-size:12px}
-.panel{
- max-width:500px;margin:15px auto;padding:12px;
- background:#1b2a40;border-radius:16px
-}
-.stats{display:flex;justify-content:space-around;gap:5px}
-.stat{font-size:12px;color:#a8bdd5}
+.sub{font-size:11px;color:#91a8c5}
+.panel{max-width:480px;margin:14px auto;padding:12px;background:#1b2a40;border-radius:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.stat{font-size:11px;color:#a8bdd5}
 .stat strong{display:block;font-size:21px;color:white}
-#board{
- display:grid;grid-template-columns:repeat(20,minmax(0,1fr));
- gap:2px;width:100%;max-width:440px;margin:15px auto;
- touch-action:pan-y;
-}
-.cell{
- aspect-ratio:1;min-width:0;border-radius:2px;
- background:#34455d;display:flex;align-items:center;
- justify-content:center;font-size:clamp(6px,2.5vw,13px);
-}
+#board{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;width:100%;max-width:420px;margin:15px auto;touch-action:pan-y}
+.cell{aspect-ratio:1;min-width:0;border-radius:3px;background:#34455d;display:flex;align-items:center;justify-content:center;font-size:clamp(8px,3.2vw,15px)}
 .wall{background:#101621}
-.star{color:#ffdc55}
 .visited{background:#087f85}
 .player{background:#00cbb0;box-shadow:0 0 6px #00ffe0}
 .start{background:#315e80}
 .goal{background:#237447}
-.controls{
- display:grid;grid-template-columns:repeat(3,60px);
- justify-content:center;gap:6px;margin:15px
-}
-button{
- border:0;border-radius:10px;background:#38536f;
- color:white;font-size:22px;padding:12px;
- touch-action:manipulation
-}
+.star{color:#ffdc55}
+.controls{display:grid;grid-template-columns:repeat(3,58px);justify-content:center;gap:6px;margin:14px}
+button{border:0;border-radius:10px;background:#38536f;color:white;font-size:22px;padding:11px;touch-action:manipulation}
 button:active{background:#087f85}
-.action{font-size:14px;background:#087f85;padding:12px 20px}
-#message{min-height:38px;color:#50e6d0;font-weight:bold}
-.small{font-size:11px;color:#91a8c5;line-height:1.7}
+.action{font-size:14px;background:#087f85;padding:12px 22px}
+#message{min-height:40px;color:#50e6d0;font-weight:bold}
+.small{font-size:11px;color:#91a8c5;line-height:1.8}
 </style>
 </head>
 <body>
-
 <h1>⭐ STAR PATH</h1>
-<div class="sub">ONE PATH. ONE CHANCE. COLLECT THE STARS.</div>
+<div class="sub">CHALLENGE MAP · ONE PATH ONLY</div>
 
 <div class="panel">
  <div class="stats">
   <div class="stat">SCORE<strong id="score">0</strong></div>
-  <div class="stat">STARS<strong id="collected">0</strong></div>
+  <div class="stat">MAX POSSIBLE<strong id="theory">...</strong></div>
   <div class="stat">BEST<strong id="best">0</strong></div>
  </div>
 
  <div id="board"></div>
-
- <div id="message">⭐ 星を集めてゴールを目指そう！</div>
+ <div id="message">星を集めてゴールを目指そう！</div>
 
  <div class="controls">
   <div></div><button onclick="move(0,-1)">▲</button><div></div>
@@ -73,156 +50,188 @@ button:active{background:#087f85}
   <button onclick="move(0,1)">▼</button>
   <button onclick="move(1,0)">▶</button>
  </div>
-
- <button class="action" onclick="newGame()">↻ NEW MAP</button>
+ <button class="action" onclick="newGame()">↻ RETRY</button>
 </div>
 
 <div class="small">
- 🟢 START　 🏁 GOAL　 ⭐ STAR　 🟥 WALL<br>
- 一度通った場所には戻れません。<br>
- ゴールまでにできるだけ多くの星を集めよう！
+ 🟢 START　 🏁 GOAL　 ⭐ STAR　 🧱 WALL<br>
+ 一度通ったマスには戻れません。<br>
+ 分岐を選びながら、最高スコアを目指そう！
 </div>
 
 <script>
-const N=20;
-let map=[],visited=[],stars=[];
-let x=0,y=0,score=0,ended=false;
-let best=Number(localStorage.getItem("starBest")||0);
+const N=15;
+let map,stars,visited;
+let x=0,y=7,score=0,ended=false;
+let best=Number(localStorage.getItem("starPathChallengeBest")||0);
 
-document.getElementById("best").textContent=best;
+// 固定マップを生成
+function makeMap(){
+ map=Array.from({length:N},()=>Array(N).fill(1));
+ stars=Array.from({length:N},()=>Array(N).fill(false));
 
-function canReach(){
- let q=[[0,0]],seen=new Set(["0,0"]);
+ function open(a,b){map[b][a]=0;}
+
+ // スタートからゴールまでの3つの分岐区間
+ open(0,7);
+ open(1,7);
+ open(14,7);
+ open(13,7);
+
+ const diamonds=[[1,4],[5,8],[9,12]];
+ for(const [left,right] of diamonds){
+  for(let a=left;a<=right;a++){
+   open(a,6);
+   open(a,8);
+  }
+  open(left,7);
+  open(right,7);
+ }
+
+ // 分岐の先にある行き止まり
+ [[2,5],[3,5],[6,5],[7,5],
+  [10,5],[11,5],[2,9],[6,9],
+  [10,9],[11,9]].forEach(([a,b])=>open(a,b));
+
+ // 星の配置
+ const positions=[
+  [2,6],[3,6],[2,8],[3,8],
+  [6,6],[7,6],[6,8],[7,8],
+  [10,6],[11,6],[10,8],[11,8],
+  [2,5],[7,5],[11,5],
+  [6,9],[10,9]
+ ];
+ positions.forEach(([a,b])=>stars[b][a]=true);
+}
+
+// 全ての単純経路を探索して理論上の最高星数を計算
+function calculateMaximum(){
+ const seen=Array.from({length:N},()=>Array(N).fill(false));
+ let maximum=-1;
  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
- while(q.length){
-  let [a,b]=q.shift();
-  if(a===N-1&&b===N-1)return true;
-  for(let [dx,dy] of dirs){
-   let nx=a+dx,ny=b+dy,k=nx+","+ny;
-   if(nx>=0&&ny>=0&&nx<N&&ny<N&&
-      map[ny][nx]===0&&!seen.has(k)){
-    seen.add(k);q.push([nx,ny]);
-   }
+
+ function dfs(a,b,count){
+  if(a===14&&b===7){
+   maximum=Math.max(maximum,count);
+   return;
+  }
+
+  for(const [dx,dy] of dirs){
+   const nx=a+dx,ny=b+dy;
+   if(nx<0||ny<0||nx>=N||ny>=N)continue;
+   if(map[ny][nx]===1||seen[ny][nx])continue;
+
+   seen[ny][nx]=true;
+   dfs(nx,ny,count+(stars[ny][nx]?1:0));
+   seen[ny][nx]=false;
   }
  }
- return false;
+ seen[7][0]=true;
+ dfs(0,7,0);
+ return maximum;
 }
 
 function newGame(){
- ended=false;x=0;y=0;score=0;
- map=Array.from({length:N},()=>Array(N).fill(0));
+ makeMap();
  visited=Array.from({length:N},()=>Array(N).fill(false));
- stars=Array.from({length:N},()=>Array(N).fill(false));
+ x=0;y=7;score=0;ended=false;
+ visited[y][x]=true;
 
- // 障害物をランダム配置
- for(let attempt=0;attempt<100;attempt++){
-  map=Array.from({length:N},()=>Array(N).fill(0));
-  for(let j=0;j<N;j++){
-   for(let i=0;i<N;i++){
-    if(Math.random()<0.19)map[j][i]=1;
-   }
-  }
-  map[0][0]=0;
-  map[N-1][N-1]=0;
-  if(canReach())break;
- }
-
- // 星を配置
- for(let j=0;j<N;j++){
-  for(let i=0;i<N;i++){
-   if(map[j][i]===0&&Math.random()<0.22){
-    stars[j][i]=true;
-   }
-  }
- }
- stars[0][0]=false;
- stars[N-1][N-1]=false;
-
- visited[0][0]=true;
- render();
- say("⭐ 星を集めながらゴールへ！");
+ document.getElementById("theory").textContent=calculateMaximum();
+ document.getElementById("best").textContent=best;
+ say("⭐ 分岐を選んでゴールを目指そう！");
  updateStats();
+ render();
 }
 
 function move(dx,dy){
  if(ended)return;
- let nx=x+dx,ny=y+dy;
-
+ const nx=x+dx,ny=y+dy;
  if(nx<0||ny<0||nx>=N||ny>=N)return;
- if(map[ny][nx]===1)return;
- if(visited[ny][nx])return;
+ if(map[ny][nx]===1||visited[ny][nx])return;
 
  x=nx;y=ny;
  visited[y][x]=true;
 
  if(stars[y][x]){
-  score++;
   stars[y][x]=false;
-  say("⭐ 星をゲット！");
+  score++;
+  say("⭐ 星を獲得！");
  }
 
- if(x===N-1&&y===N-1){
+ if(x===14&&y===7){
   ended=true;
-  if(score>best){
-   best=score;
-   localStorage.setItem("starBest",best);
-  }
-  say("🏆 GOAL！ "+score+"個の星を獲得！");
+  finish("🏆 GOAL！ "+score+"個の星を獲得！");
  }else if(!hasMove()){
   ended=true;
-  say("💥 GAME OVER！ "+score+"個獲得。");
+  finish("💥 GAME OVER！ "+score+"個獲得");
+ }else{
+  render();
+  updateStats();
  }
-
- render();
- updateStats();
 }
 
 function hasMove(){
- const d=[[1,0],[-1,0],[0,1],[0,-1]];
- return d.some(([dx,dy])=>{
-  let a=x+dx,b=y+dy;
+ return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{
+  const a=x+dx,b=y+dy;
   return a>=0&&b>=0&&a<N&&b<N&&
    map[b][a]===0&&!visited[b][a];
  });
 }
 
-function render(){
- let board=document.getElementById("board");
- board.innerHTML="";
- for(let j=0;j<N;j++){
-  for(let i=0;i<N;i++){
-   let c=document.createElement("div");
-   c.className="cell";
-
-   if(map[j][i]===1)c.classList.add("wall");
-   else if(visited[j][i])c.classList.add("visited");
-
-   if(stars[j][i])c.classList.add("star");
-
-   if(i===0&&j===0){
-    c.className="cell start";
-    c.textContent="S";
-   }else if(i===N-1&&j===N-1){
-    c.className="cell goal";
-    c.textContent="G";
-   }else if(i===x&&j===y){
-    c.className="cell player";
-    c.textContent="●";
-   }else if(stars[j][i]){
-    c.textContent="★";
-   }
-   board.appendChild(c);
-  }
+function finish(message){
+ if(score>best){
+  best=score;
+  localStorage.setItem("starPathChallengeBest",best);
  }
+ say(message);
+ render();
+ updateStats();
+}
+
+function say(t){
+ document.getElementById("message").textContent=t;
 }
 
 function updateStats(){
  document.getElementById("score").textContent=score;
- document.getElementById("collected").textContent=score;
  document.getElementById("best").textContent=best;
 }
-function say(t){
- document.getElementById("message").textContent=t;
+
+function render(){
+ const board=document.getElementById("board");
+ board.innerHTML="";
+ for(let j=0;j<N;j++){
+  for(let i=0;i<N;i++){
+   const c=document.createElement("div");
+   c.className="cell";
+   if(map[j][i]===1){
+    c.classList.add("wall");
+    c.textContent="🧱";
+   }else if(visited[j][i]){
+    c.classList.add("visited");
+   }
+
+   if(stars[j][i]){
+    c.classList.add("star");
+    c.textContent="★";
+   }
+
+   if(i===0&&j===7){
+    c.className="cell start";
+    c.textContent="S";
+   }
+   if(i===14&&j===7){
+    c.className="cell goal";
+    c.textContent="G";
+   }
+   if(i===x&&j===y&&!(i===0&&j===7)){
+    c.className="cell player";
+    c.textContent="●";
+   }
+   board.appendChild(c);
+  }
+ }
 }
 
 document.addEventListener("keydown",e=>{
@@ -236,21 +245,18 @@ document.addEventListener("keydown",e=>{
  }
 });
 
-let touchX=0,touchY=0;
-document.getElementById("board").addEventListener("touchstart",e=>{
- touchX=e.changedTouches[0].clientX;
- touchY=e.changedTouches[0].clientY;
+let tx=0,ty=0;
+const board=document.getElementById("board");
+board.addEventListener("touchstart",e=>{
+ tx=e.changedTouches[0].clientX;
+ ty=e.changedTouches[0].clientY;
 },{passive:true});
-
-document.getElementById("board").addEventListener("touchend",e=>{
- let dx=e.changedTouches[0].clientX-touchX;
- let dy=e.changedTouches[0].clientY-touchY;
+board.addEventListener("touchend",e=>{
+ const dx=e.changedTouches[0].clientX-tx;
+ const dy=e.changedTouches[0].clientY-ty;
  if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
- if(Math.abs(dx)>Math.abs(dy)){
-  move(dx>0?1:-1,0);
- }else{
-  move(0,dy>0?1:-1);
- }
+ if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1,0);
+ else move(0,dy>0?1:-1);
 },{passive:true});
 
 newGame();
