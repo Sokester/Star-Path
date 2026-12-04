@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>STAR PATH</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:15px 8px;background:#101827;color:#eef4ff;
+ font-family:system-ui,sans-serif;text-align:center
+}
+h1{color:#50e6d0;letter-spacing:3px;margin:8px}
+.sub{color:#8da4c5;font-size:12px}
+.panel{
+ max-width:500px;margin:15px auto;padding:12px;
+ background:#1b2a40;border-radius:16px
+}
+.stats{display:flex;justify-content:space-around;gap:5px}
+.stat{font-size:12px;color:#a8bdd5}
+.stat strong{display:block;font-size:21px;color:white}
+#board{
+ display:grid;grid-template-columns:repeat(20,minmax(0,1fr));
+ gap:2px;width:100%;max-width:440px;margin:15px auto;
+ touch-action:pan-y;
+}
+.cell{
+ aspect-ratio:1;min-width:0;border-radius:2px;
+ background:#34455d;display:flex;align-items:center;
+ justify-content:center;font-size:clamp(6px,2.5vw,13px);
+}
+.wall{background:#101621}
+.star{color:#ffdc55}
+.visited{background:#087f85}
+.player{background:#00cbb0;box-shadow:0 0 6px #00ffe0}
+.start{background:#315e80}
+.goal{background:#237447}
+.controls{
+ display:grid;grid-template-columns:repeat(3,60px);
+ justify-content:center;gap:6px;margin:15px
+}
+button{
+ border:0;border-radius:10px;background:#38536f;
+ color:white;font-size:22px;padding:12px;
+ touch-action:manipulation
+}
+button:active{background:#087f85}
+.action{font-size:14px;background:#087f85;padding:12px 20px}
+#message{min-height:38px;color:#50e6d0;font-weight:bold}
+.small{font-size:11px;color:#91a8c5;line-height:1.7}
+</style>
+</head>
+<body>
+
+<h1>⭐ STAR PATH</h1>
+<div class="sub">ONE PATH. ONE CHANCE. COLLECT THE STARS.</div>
+
+<div class="panel">
+ <div class="stats">
+  <div class="stat">SCORE<strong id="score">0</strong></div>
+  <div class="stat">STARS<strong id="collected">0</strong></div>
+  <div class="stat">BEST<strong id="best">0</strong></div>
+ </div>
+
+ <div id="board"></div>
+
+ <div id="message">⭐ 星を集めてゴールを目指そう！</div>
+
+ <div class="controls">
+  <div></div><button onclick="move(0,-1)">▲</button><div></div>
+  <button onclick="move(-1,0)">◀</button>
+  <button onclick="move(0,1)">▼</button>
+  <button onclick="move(1,0)">▶</button>
+ </div>
+
+ <button class="action" onclick="newGame()">↻ NEW MAP</button>
+</div>
+
+<div class="small">
+ 🟢 START　 🏁 GOAL　 ⭐ STAR　 🟥 WALL<br>
+ 一度通った場所には戻れません。<br>
+ ゴールまでにできるだけ多くの星を集めよう！
+</div>
+
+<script>
+const N=20;
+let map=[],visited=[],stars=[];
+let x=0,y=0,score=0,ended=false;
+let best=Number(localStorage.getItem("starBest")||0);
+
+document.getElementById("best").textContent=best;
+
+function canReach(){
+ let q=[[0,0]],seen=new Set(["0,0"]);
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+ while(q.length){
+  let [a,b]=q.shift();
+  if(a===N-1&&b===N-1)return true;
+  for(let [dx,dy] of dirs){
+   let nx=a+dx,ny=b+dy,k=nx+","+ny;
+   if(nx>=0&&ny>=0&&nx<N&&ny<N&&
+      map[ny][nx]===0&&!seen.has(k)){
+    seen.add(k);q.push([nx,ny]);
+   }
+  }
+ }
+ return false;
+}
+
+function newGame(){
+ ended=false;x=0;y=0;score=0;
+ map=Array.from({length:N},()=>Array(N).fill(0));
+ visited=Array.from({length:N},()=>Array(N).fill(false));
+ stars=Array.from({length:N},()=>Array(N).fill(false));
+
+ // 障害物をランダム配置
+ for(let attempt=0;attempt<100;attempt++){
+  map=Array.from({length:N},()=>Array(N).fill(0));
+  for(let j=0;j<N;j++){
+   for(let i=0;i<N;i++){
+    if(Math.random()<0.19)map[j][i]=1;
+   }
+  }
+  map[0][0]=0;
+  map[N-1][N-1]=0;
+  if(canReach())break;
+ }
+
+ // 星を配置
+ for(let j=0;j<N;j++){
+  for(let i=0;i<N;i++){
+   if(map[j][i]===0&&Math.random()<0.22){
+    stars[j][i]=true;
+   }
+  }
+ }
+ stars[0][0]=false;
+ stars[N-1][N-1]=false;
+
+ visited[0][0]=true;
+ render();
+ say("⭐ 星を集めながらゴールへ！");
+ updateStats();
+}
+
+function move(dx,dy){
+ if(ended)return;
+ let nx=x+dx,ny=y+dy;
+
+ if(nx<0||ny<0||nx>=N||ny>=N)return;
+ if(map[ny][nx]===1)return;
+ if(visited[ny][nx])return;
+
+ x=nx;y=ny;
+ visited[y][x]=true;
+
+ if(stars[y][x]){
+  score++;
+  stars[y][x]=false;
+  say("⭐ 星をゲット！");
+ }
+
+ if(x===N-1&&y===N-1){
+  ended=true;
+  if(score>best){
+   best=score;
+   localStorage.setItem("starBest",best);
+  }
+  say("🏆 GOAL！ "+score+"個の星を獲得！");
+ }else if(!hasMove()){
+  ended=true;
+  say("💥 GAME OVER！ "+score+"個獲得。");
+ }
+
+ render();
+ updateStats();
+}
+
+function hasMove(){
+ const d=[[1,0],[-1,0],[0,1],[0,-1]];
+ return d.some(([dx,dy])=>{
+  let a=x+dx,b=y+dy;
+  return a>=0&&b>=0&&a<N&&b<N&&
+   map[b][a]===0&&!visited[b][a];
+ });
+}
+
+function render(){
+ let board=document.getElementById("board");
+ board.innerHTML="";
+ for(let j=0;j<N;j++){
+  for(let i=0;i<N;i++){
+   let c=document.createElement("div");
+   c.className="cell";
+
+   if(map[j][i]===1)c.classList.add("wall");
+   else if(visited[j][i])c.classList.add("visited");
+
+   if(stars[j][i])c.classList.add("star");
+
+   if(i===0&&j===0){
+    c.className="cell start";
+    c.textContent="S";
+   }else if(i===N-1&&j===N-1){
+    c.className="cell goal";
+    c.textContent="G";
+   }else if(i===x&&j===y){
+    c.className="cell player";
+    c.textContent="●";
+   }else if(stars[j][i]){
+    c.textContent="★";
+   }
+   board.appendChild(c);
+  }
+ }
+}
+
+function updateStats(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("collected").textContent=score;
+ document.getElementById("best").textContent=best;
+}
+function say(t){
+ document.getElementById("message").textContent=t;
+}
+
+document.addEventListener("keydown",e=>{
+ const keys={
+  ArrowUp:[0,-1],ArrowDown:[0,1],
+  ArrowLeft:[-1,0],ArrowRight:[1,0]
+ };
+ if(keys[e.key]){
+  e.preventDefault();
+  move(...keys[e.key]);
+ }
+});
+
+let touchX=0,touchY=0;
+document.getElementById("board").addEventListener("touchstart",e=>{
+ touchX=e.changedTouches[0].clientX;
+ touchY=e.changedTouches[0].clientY;
+},{passive:true});
+
+document.getElementById("board").addEventListener("touchend",e=>{
+ let dx=e.changedTouches[0].clientX-touchX;
+ let dy=e.changedTouches[0].clientY-touchY;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+ if(Math.abs(dx)>Math.abs(dy)){
+  move(dx>0?1:-1,0);
+ }else{
+  move(0,dy>0?1:-1);
+ }
+},{passive:true});
+
+newGame();
+</script>
+</body>
+</html>
